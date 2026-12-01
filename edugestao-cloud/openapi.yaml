@@ -1,0 +1,217 @@
+openapi: 3.0.3
+info:
+  title: EduGestão Cloud - API de notas
+  version: 1.0.0
+  description: >
+    Contrato da API consumida pelo front-end. Os schemas espelham src/contracts/schemas.js
+    e são verificados nos testes de contrato (tests/contract).
+servers:
+  - url: http://localhost:3000
+security:
+  - bearerAuth: []
+paths:
+  /api/login:
+    post:
+      summary: Autentica o professor
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email: { type: string }
+                senha: { type: string }
+      responses:
+        '200':
+          description: Autenticado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Login' }
+        '401':
+          description: Credenciais inválidas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+  /api/alunos/{id}:
+    get:
+      summary: Dados do aluno (inclui frequenciaPercentual)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Aluno
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Aluno' }
+        '404':
+          description: Aluno não encontrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+  /api/notas:
+    get:
+      summary: Notas, médias e situação da turma
+      parameters:
+        - { name: turmaId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Notas da turma
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotasTurma' }
+    post:
+      summary: Lança as notas de um aluno
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alunoId, avaliacao1, avaliacao2]
+              properties:
+                alunoId: { type: integer, minimum: 1 }
+                avaliacao1: { type: number, minimum: 0, maximum: 10 }
+                avaliacao2: { type: number, minimum: 0, maximum: 10 }
+      responses:
+        '201':
+          description: Nota lançada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotaResultado' }
+        '400':
+          description: Lançamento inválido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+  /api/notas/lote:
+    post:
+      summary: Lança as notas da turma em uma única operação (atômica)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turmaId, notas]
+              properties:
+                turmaId: { type: integer, minimum: 1 }
+                notas:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [alunoId, avaliacao1, avaliacao2]
+                    properties:
+                      alunoId: { type: integer, minimum: 1 }
+                      avaliacao1: { type: number, minimum: 0, maximum: 10 }
+                      avaliacao2: { type: number, minimum: 0, maximum: 10 }
+      responses:
+        '200':
+          description: Notas gravadas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotasTurma' }
+        '400':
+          description: Algum item inválido (nada é gravado)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+  /api/turmas/{turmaId}/boletins:
+    get:
+      summary: Boletins da turma em lote
+      parameters:
+        - { name: turmaId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Boletins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BoletinsTurma' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Nota:
+      type: number
+      nullable: true
+      minimum: 0
+      maximum: 10
+    Situacao:
+      type: string
+      enum: [APROVADO, REPROVADO, PENDENTE]
+    Aluno:
+      type: object
+      additionalProperties: false
+      required: [id, nome, turmaId, frequenciaPercentual]
+      properties:
+        id: { type: integer, minimum: 1 }
+        nome: { type: string, minLength: 1 }
+        turmaId: { type: integer, minimum: 1 }
+        frequenciaPercentual: { type: number, minimum: 0, maximum: 100 }
+    NotaResultado:
+      type: object
+      additionalProperties: false
+      required: [alunoId, nome, avaliacao1, avaliacao2, media, situacao]
+      properties:
+        alunoId: { type: integer, minimum: 1 }
+        nome: { type: string, minLength: 1 }
+        avaliacao1: { $ref: '#/components/schemas/Nota' }
+        avaliacao2: { $ref: '#/components/schemas/Nota' }
+        media: { $ref: '#/components/schemas/Nota' }
+        situacao: { $ref: '#/components/schemas/Situacao' }
+    NotasTurma:
+      type: object
+      additionalProperties: false
+      required: [turmaId, notas]
+      properties:
+        turmaId: { type: integer, minimum: 1 }
+        notas:
+          type: array
+          items: { $ref: '#/components/schemas/NotaResultado' }
+    BoletinsTurma:
+      type: object
+      additionalProperties: false
+      required: [turmaId, boletins]
+      properties:
+        turmaId: { type: integer, minimum: 1 }
+        boletins:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [alunoId, nome, media, situacao, frequenciaPercentual]
+            properties:
+              alunoId: { type: integer, minimum: 1 }
+              nome: { type: string, minLength: 1 }
+              media: { $ref: '#/components/schemas/Nota' }
+              situacao: { $ref: '#/components/schemas/Situacao' }
+              frequenciaPercentual: { type: number, minimum: 0, maximum: 100 }
+    Login:
+      type: object
+      additionalProperties: false
+      required: [token, usuario]
+      properties:
+        token: { type: string }
+        usuario:
+          type: object
+          required: [nome]
+          properties:
+            nome: { type: string }
+    Erro:
+      type: object
+      additionalProperties: false
+      required: [erro]
+      properties:
+        erro: { type: string }
+        detalhes:
+          type: array
+          items:
+            type: object
+            required: [campo, motivo]
+            properties:
+              alunoId: { type: integer }
+              campo: { type: string }
+              motivo: { type: string }
